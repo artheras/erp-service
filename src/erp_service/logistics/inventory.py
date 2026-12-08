@@ -97,7 +97,7 @@ def tool_plan_inventory_policy(params: Dict[str, Any]) -> Dict[str, Any]:
         if not 0.5 <= service_level < 1:
             raise ValueError("service_level must be at least 0.5 and below 1")
         review = _setting(params, "review_period_days")
-        min_history = int(_setting(params, "min_history_days"))
+        min_history = max(1, int(_setting(params, "min_history_days")))
         slow_days = _setting(params, "slow_days")
         dead_days = _setting(params, "dead_days")
         excess_days = _setting(params, "excess_cover_days")
@@ -149,16 +149,16 @@ def tool_plan_inventory_policy(params: Dict[str, Any]) -> Dict[str, Any]:
                 item["movement"] = ("dead" if idle_days >= dead_days
                                     else "slow" if idle_days >= slow_days else "active")
 
-            if mean == 0:
-                item["action"] = "no_demand"
-                if on_hand > 0:
-                    item["flags"].append("stock held with no demand in the history")
-            elif history_days < min_history:
+            if history_days < min_history:
                 item["action"] = "insufficient_history"
                 item["flags"].append(
                     f"{history_days} days of demand history; at least {min_history} are needed "
-                    f"for a safety stock that means anything"
+                    f"to assess demand and size safety stock"
                 )
+            elif mean == 0:
+                item["action"] = "no_demand"
+                if on_hand > 0:
+                    item["flags"].append("stock held with no demand in the history")
             else:
                 safety = z * math.sqrt(lead * std ** 2 + mean ** 2 * lead_std ** 2)
                 reorder_point = mean * lead + safety
