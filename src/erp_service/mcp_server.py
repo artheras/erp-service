@@ -219,7 +219,7 @@ async def handle_request(req: Dict[str, Any]) -> Dict[str, Any] | None:
                 "id": req_id,
                 "result": {
                     "content": [{"type": "text", "text": json.dumps(payload, ensure_ascii=False, indent=2)}],
-                    "isError": False,
+                    "isError": payload.get("success") is False,
                 },
             }
         except Exception as exc:
