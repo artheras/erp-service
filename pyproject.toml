@@ -18,3 +18,6 @@ erp-service-mcp = "erp_service.mcp_server:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+"erp_service.agents" = ["navigation.schema.json"]

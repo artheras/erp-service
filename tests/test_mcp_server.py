@@ -112,3 +112,35 @@ def test_contracts_tools_json_matches_mcp_tools():
     assert contract["server"] == "erp-service"
     assert contract["tools"] == mcp_server.TOOLS
 
+
+
+def test_mcp_inventory_distinguishes_short_history_from_no_demand():
+    reply = asyncio.run(
+        mcp_server.handle_request(
+            {
+                "jsonrpc": "2.0",
+                "id": 6,
+                "method": "tools/call",
+                "params": {
+                    "name": "erp.inventory.plan",
+                    "arguments": {
+                        "skus": [
+                            {"sku": sku, "on_hand": 5, "lead_time_days": 2, "daily_demand": history}
+                            for sku, history in (
+                                ("missing-history", []),
+                                ("short-history", [0] * 3),
+                                ("no-demand", [0] * 14),
+                            )
+                        ],
+                    },
+                },
+            }
+        )
+    )
+    assert reply["result"]["isError"] is False
+    payload = json.loads(reply["result"]["content"][0]["text"])
+    items = {item["sku"]: item for item in payload["data"]["items"]}
+    assert items["missing-history"]["action"] == "insufficient_history"
+    assert items["short-history"]["action"] == "insufficient_history"
+    assert items["no-demand"]["action"] == "no_demand"
+    assert items["missing-history"]["reorder_point"] is None
