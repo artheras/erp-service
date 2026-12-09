@@ -1,0 +1,4 @@
+waybill_no,carrier,total_cost,is_on_time,actual_weight_kg,billed_weight_kg
+DEMO-001,Parcel A,120.00,是,10,13
+DEMO-002,Parcel A,80.00,no,10,10
+DEMO-003,Parcel B,50.00,,,

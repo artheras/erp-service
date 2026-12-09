@@ -37,3 +37,20 @@ Add the server to your `.mcp.json` or `~/.aria/mcp.json`:
   }
 }
 ```
+
+## Try a freight audit without an ERP account
+
+Launch `erp-service-mcp`, send an MCP `initialize` request, then call
+`erp.freight.audit` from your MCP client with
+`{"file_path":"/absolute/path/to/erp-service/examples/waybills.csv"}`.
+The synthetic file produces total spend of 250.00 in the source units, 50%
+on-time across the two known delivery outcomes (one unknown), and one billing
+weight anomaly (DEMO-001). The anomaly is a prompt to check the contract or
+dimensional weight, not proof of overcharging.
+
+Supply either `waybills` or a CSV/JSON `file_path`. Use a single currency per
+input; the service does not do FX conversion. `total_cost` is required and
+must be finite and non-negative; use zero only for an explicitly free
+shipment. Omitting delivery status excludes that row from the on-time
+denominator. Unknown nonblank statuses and malformed costs or weights stop the
+audit with the input row and field rather than being treated as late or zero.
