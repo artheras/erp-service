@@ -361,6 +361,9 @@ def main(argv: list[str] | None = None) -> None:
             server.server_close()
         return
 
+    # MCP stdio uses UTF-8 JSON-RPC, regardless of the host pipe locale.
+    sys.stdin.reconfigure(encoding="utf-8")
+    sys.stdout.reconfigure(encoding="utf-8", newline="\n")
     for line in sys.stdin:
         raw = line.strip()
         if not raw:

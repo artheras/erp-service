@@ -1,6 +1,7 @@
 import hashlib
 from http.server import ThreadingHTTPServer
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -36,11 +37,14 @@ def test_real_stdio_reconciles_only_unique_active_rates(workspace):
         {"jsonrpc": "2.0", "id": 1, "method": "tools/list"},
         call({"contract_file": RATE, "file_path": BILL}),
     ]
+    # Simulate a legacy Windows pipe code page; the server must still use UTF-8.
     result = subprocess.run(
         [sys.executable, "-m", "erp_service.mcp_server"], cwd=workspace,
         input="".join(json.dumps(line) + "\n" for line in messages),
-        capture_output=True, text=True, timeout=15, check=True,
+        capture_output=True, encoding="utf-8", timeout=15,
+        env={**os.environ, "PYTHONIOENCODING": "cp1252"},
     )
+    assert result.returncode == 0, result.stderr
     listing, reply = map(json.loads, result.stdout.splitlines())
     assert TOOL_NAME in {tool["name"] for tool in listing["result"]["tools"]}
     assert not reply["result"]["isError"], reply
@@ -59,6 +63,7 @@ def test_real_stdio_reconciles_only_unique_active_rates(workspace):
     assert all("expected_amount" not in row for row in (no_currency, overlap, inactive))
     assert jpy["match"]["currency"] == "JPY" and jpy["fixed_surcharge"] == "100"
     assert "total_freight_spend" not in data
+    assert "×" in data["method"]
     assert "not proof" in data["limitation"]
 
 
