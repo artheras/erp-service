@@ -11,6 +11,8 @@ import re
 import shutil
 import subprocess
 import tempfile
+from xml.etree import ElementTree
+from zipfile import BadZipFile, ZipFile
 
 from erp_service.logistics.freight_contract import tool_reconcile_freight_contract
 
@@ -25,6 +27,132 @@ COLUMNS = (
     "Fixed surcharge", "Expected amount", "Difference", "Tolerance", "Status", "Rate pointer",
     "Effective from", "Effective to (exclusive)", "Candidate pointers", "Candidate count",
 )
+
+
+MAIN_NS = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
+DOC_REL_NS = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
+PKG_REL_NS = "{http://schemas.openxmlformats.org/package/2006/relationships}"
+REVIEW_SHEET = "Freight review"
+# Every column that carries a supplied or computed decimal. All are requested as text.
+AMOUNT_COLUMNS = (
+    "Billed weight", "Billed amount", "Base", "Per billed kg", "Fixed surcharge",
+    "Expected amount", "Difference", "Tolerance",
+)
+RUST_WRITER_HINT = (
+    "Use a matching pair of Aria Code aria-runtime and aria-native that includes the "
+    "Rust XLSX writer. Older Go writers, such as the installed Aria 0.171.0, do not "
+    "keep these values as exact text and can turn '=' input into formulas."
+)
+
+
+def _column_index(ref):
+    letters = re.match(r"[A-Z]+", ref or "")
+    if not letters:
+        return None
+    index = 0
+    for ch in letters.group(0):
+        index = index * 26 + ord(ch) - ord("A") + 1
+    return index
+
+
+def _row_index(ref):
+    digits = re.search(r"\d+", ref or "")
+    return int(digits.group(0)) if digits else None
+
+
+def _cell_text(cell, shared):
+    kind = cell.get("t")
+    if kind == "inlineStr":
+        return "".join(t.text or "" for t in cell.iter(MAIN_NS + "t"))
+    value = cell.find(MAIN_NS + "v")
+    if value is None or value.text is None:
+        return None
+    if kind == "s":
+        try:
+            return shared[int(value.text)]
+        except (ValueError, IndexError):
+            return None
+    return value.text
+
+
+def _is_numeric_cell(cell):
+    # In OOXML a missing t attribute (or t="n") means a numeric cell.
+    if cell.get("t") not in (None, "n"):
+        return False
+    value = cell.find(MAIN_NS + "v")
+    return value is not None and (value.text or "").strip() != ""
+
+
+def _worksheet_parts(archive):
+    workbook = ElementTree.fromstring(archive.read("xl/workbook.xml"))
+    rels = ElementTree.fromstring(archive.read("xl/_rels/workbook.xml.rels"))
+    targets = {r.get("Id"): r.get("Target", "") for r in rels.iter(PKG_REL_NS + "Relationship")}
+    parts = {}
+    for sheet in workbook.iter(MAIN_NS + "sheet"):
+        target = targets.get(sheet.get(DOC_REL_NS + "id"), "")
+        if target.startswith("/"):
+            part = target.lstrip("/")
+        else:
+            part = "xl/" + target
+        parts[sheet.get("name")] = part.replace("xl/xl/", "xl/")
+    return parts
+
+
+def _verify_staged_workbook(path):
+    """Refuse a staged workbook that does not keep approved amounts as exact text."""
+    problems = []
+    try:
+        with ZipFile(path) as archive:
+            names = set(archive.namelist())
+            formula_parts = []
+            for name in sorted(names):
+                if name.startswith("xl/worksheets/") and name.endswith(".xml"):
+                    root = ElementTree.fromstring(archive.read(name))
+                    if root.find(".//" + MAIN_NS + "f") is not None:
+                        formula_parts.append(name)
+            if formula_parts:
+                problems.append("it contains Excel formulas")
+
+            shared = []
+            if "xl/sharedStrings.xml" in names:
+                shared = ["".join(t.text or "" for t in si.iter(MAIN_NS + "t"))
+                          for si in ElementTree.fromstring(archive.read("xl/sharedStrings.xml"))
+                          .iter(MAIN_NS + "si")]
+            parts = _worksheet_parts(archive)
+            review_part = parts.get(REVIEW_SHEET)
+            if review_part is None or review_part not in names:
+                problems.append(f"it has no '{REVIEW_SHEET}' sheet")
+            else:
+                sheet = ElementTree.fromstring(archive.read(review_part))
+                headers = {}
+                numeric = []
+                for cell in sheet.iter(MAIN_NS + "c"):
+                    ref = cell.get("r", "")
+                    if _row_index(ref) == 1:
+                        headers[_column_index(ref)] = (_cell_text(cell, shared) or "").strip()
+                missing = [c for c in AMOUNT_COLUMNS if c not in headers.values()]
+                if missing:
+                    problems.append("its amount columns are missing: " + ", ".join(missing))
+                for cell in sheet.iter(MAIN_NS + "c"):
+                    ref = cell.get("r", "")
+                    row = _row_index(ref)
+                    if row is None or row == 1:
+                        continue
+                    if headers.get(_column_index(ref)) in AMOUNT_COLUMNS and _is_numeric_cell(cell):
+                        numeric.append(ref)
+                if numeric:
+                    shown = ", ".join(numeric[:8]) + (" ..." if len(numeric) > 8 else "")
+                    problems.append(f"amount cells are stored as Excel numbers, not exact text ({shown})")
+    except (BadZipFile, KeyError, ElementTree.ParseError, OSError) as exc:
+        raise ValueError(
+            "The exported workbook could not be checked and was not delivered "
+            f"({type(exc).__name__}). " + RUST_WRITER_HINT
+        ) from None
+    if problems:
+        raise ValueError(
+            "The exported workbook was not delivered because " + "; ".join(problems) + ". "
+            + RUST_WRITER_HINT
+        )
 
 
 def _output_name(name):
@@ -140,6 +268,8 @@ def main(argv=None):
                     str(staged.relative_to(workspace)))
             if not staged.is_file() or staged.is_symlink():
                 raise ValueError("Aria Code did not create the staged workbook")
+            # Check before publishing; the staged copy is discarded with the temp dir.
+            _verify_staged_workbook(staged)
             staged.chmod(0o600)
             try:
                 os.link(staged, target)

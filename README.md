@@ -80,6 +80,10 @@ erp-freight-review export --contract sample-rate-card.json --waybills contract-w
 ```
 
 Export recomputes the preview and refuses changed inputs or an existing output.
+Before the workbook is delivered, export also checks it: if any amount cell is
+stored as an Excel number, or any sheet contains a formula, the export fails
+and no output file is left behind. That check rejects older Go writers such as
+the installed Aria 0.171.0, which do not honor the requested text format.
 The workbook contains source fingerprints, record numbers, rate-card pointers,
 and exact decimal values as text. Rows without one active rate remain unpriced.
 This local workflow does not call a model, upload reports, or initiate payment.
