@@ -1,0 +1,7 @@
+waybill_no,carrier,service,origin,destination,currency,weight_unit,service_date,billed_weight_kg,total_cost
+DEMO-001,Parcel A,standard,SHA,LON,GBP,kg,2026-12-01,10.25,36.50
+DEMO-002,Parcel A,standard,SHA,LON,GBP,kg,2026-12-08,10.00,32.05
+DEMO-003,Parcel A,standard,SHA,LON,USD,kg,2026-12-08,10.00,40.00
+DEMO-004,Parcel A,priority,SHA,LON,GBP,kg,2026-12-08,10.00,52.00
+DEMO-005,Parcel B,standard,SHA,LON,JPY,kg,2026-12-08,4.50,3000
+DEMO-006,Parcel A,standard,SHA,LON,GBP,kg,2027-01-01,10.00,32.00

@@ -139,6 +139,51 @@
       }
     },
     {
+      "name": "erp.freight.reconcile_contract",
+      "description": "Compare billed waybills to one versioned local rate card; return discrepancy evidence for review. Stdio only.",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "contract_file": {
+            "type": "string",
+            "description": "Rate-card JSON inside the MCP working directory"
+          },
+          "file_path": {
+            "type": "string",
+            "description": "Waybill CSV/JSON inside the MCP working directory"
+          },
+          "waybills": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            },
+            "maxItems": 250
+          }
+        },
+        "required": [
+          "contract_file"
+        ],
+        "oneOf": [
+          {
+            "required": [
+              "file_path"
+            ]
+          },
+          {
+            "required": [
+              "waybills"
+            ]
+          }
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
       "name": "erp.warehouse.task",
       "description": "Delegate a bounded warehouse navigation simulation to the warehouse task agent. Use action=create with the user's goal, a known or explicitly requested demo scenario, constraints and a unique request_id. Then start once with task_id/request_id and use wait (timeout_ms <= 1000) or status until terminal. The native agent observes, plans, moves, replans after obstacles, and verifies the goal itself. Actions: health, create, start, status, wait, stop, obstacle, trace. Never report completion from a start acknowledgement: require completed and verified=true. Simulation only; no hardware, real warehouse sensing, or paid inference in the executor.",
       "annotations": {

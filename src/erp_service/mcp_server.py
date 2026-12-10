@@ -15,6 +15,7 @@ from erp_service.agents.warehouse_task import DESCRIPTION as WAREHOUSE_TASK_DESC
 from erp_service.agents.workflow import run_warehouse_analysis
 from erp_service.client import WarehouseERPClient
 from erp_service.freight import tool_analyze_logistics_data
+from erp_service.logistics import freight_contract
 from erp_service.logistics import (
     CARRIERS_SCHEMA,
     INVENTORY_SCHEMA,
@@ -78,6 +79,12 @@ TOOLS = [
                 "file_path": {"type": "string"},
             },
         },
+    },
+    {
+        "name": freight_contract.TOOL_NAME,
+        "description": freight_contract.DESCRIPTION,
+        "annotations": _READ_ONLY_ANNOTATIONS,
+        "inputSchema": freight_contract.SCHEMA,
     },
     {
         "name": "erp.warehouse.task",
@@ -193,7 +200,7 @@ async def dispatch_tool(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
     raise ValueError(f"Unknown tool: {name}")
 
 
-async def handle_request(req: Dict[str, Any]) -> Dict[str, Any] | None:
+async def handle_request(req: Dict[str, Any], *, allow_contract_files: bool = True) -> Dict[str, Any] | None:
     req_id = req.get("id")
     method = req.get("method", "")
     params = req.get("params") or {}
@@ -208,12 +215,17 @@ async def handle_request(req: Dict[str, Any]) -> Dict[str, Any] | None:
     if method == "notifications/initialized":
         return None
     if method == "tools/list":
-        return {"jsonrpc": "2.0", "id": req_id, "result": {"tools": TOOLS}}
+        return {"jsonrpc": "2.0", "id": req_id, "result": {"tools": [t for t in TOOLS if allow_contract_files or t["name"] != freight_contract.TOOL_NAME]}}
     if method == "tools/call":
         tool_name = str(params.get("name") or "")
         arguments = params.get("arguments") or {}
         try:
-            payload = await dispatch_tool(tool_name, arguments)
+            if tool_name == freight_contract.TOOL_NAME:
+                if not allow_contract_files:
+                    raise ValueError("Contract reconciliation is available over local stdio only")
+                payload = freight_contract.tool_reconcile_freight_contract(arguments)
+            else:
+                payload = await dispatch_tool(tool_name, arguments)
             return {
                 "jsonrpc": "2.0",
                 "id": req_id,
@@ -323,7 +335,7 @@ def make_http_handler(auth_token: str | None = None):
             except (UnicodeDecodeError, json.JSONDecodeError) as exc:
                 self._send_json(400, {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": str(exc)}})
                 return
-            resp = asyncio.run(handle_request(req))
+            resp = asyncio.run(handle_request(req, allow_contract_files=False))
             if resp is None:
                 self.send_response(202)
                 self.send_header("Content-Length", "0")
@@ -349,6 +361,9 @@ def main(argv: list[str] | None = None) -> None:
             server.server_close()
         return
 
+    # MCP stdio uses UTF-8 JSON-RPC, regardless of the host pipe locale.
+    sys.stdin.reconfigure(encoding="utf-8")
+    sys.stdout.reconfigure(encoding="utf-8", newline="\n")
     for line in sys.stdin:
         raw = line.strip()
         if not raw:
