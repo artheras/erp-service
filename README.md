@@ -54,3 +54,15 @@ must be finite and non-negative; use zero only for an explicitly free
 shipment. Omitting delivery status excludes that row from the on-time
 denominator. Unknown nonblank statuses and malformed costs or weights stop the
 audit with the input row and field rather than being treated as late or zero.
+
+### Compare freight to a local contract rate card
+
+`erp.freight.reconcile_contract` is a separate read-only local stdio tool; the existing `erp.freight.audit` remains the spend and anomaly summary. Both files are resolved inside the MCP server’s working directory. From an installed checkout:
+
+```sh
+printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"erp.freight.reconcile_contract","arguments":{"contract_file":"examples/sample-rate-card.json","file_path":"examples/contract-waybills.csv"}}}' | erp-service-mcp
+```
+
+A versioned JSON rate card provides an exact carrier, service, lane, currency and billed weight unit match. Its dates cover an inclusive `effective_from` and exclusive `effective_to`; the waybill supplies its service date explicitly. Expected freight is base price plus rate per billed kg × billed kg plus the declared fixed surcharge. The comparison uses exact decimals and preserves separate currencies, with no inferred rates, weights, taxes, or FX. Unmatched, inactive, and overlapping rate rules are reported without an expected charge.
+
+Each result carries the waybill row, tariff JSON pointer for a unique match, contract version, and fingerprints for both inputs. A difference beyond the supplied tolerance is a review lead, not a finding of overcharging or an instruction to pay. The synthetic example produces one +GBP 4 review lead, two within tolerance, and three unresolved rows with different reasons (no match, overlapping rates, and no active rate). The tool does not contact carriers, change ERP records, or pay invoices. It is not exposed over Streamable HTTP.

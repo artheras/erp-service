@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "contract_id": "SYNTHETIC-DEMO",
+  "version": "2026-12-demo",
+  "rates": [
+    {"carrier":"Parcel A","service":"standard","origin":"SHA","destination":"LON","currency":"GBP","weight_unit":"kg","effective_from":"2026-12-01","effective_to":"2027-01-01","base_amount":"12.00","per_billed_kg":"2.00","fixed_surcharge":"0","tolerance_amount":"0.05"},
+    {"carrier":"Parcel A","service":"priority","origin":"SHA","destination":"LON","currency":"GBP","weight_unit":"kg","effective_from":"2026-12-01","effective_to":"2027-01-01","base_amount":"30.00","per_billed_kg":"2.00","fixed_surcharge":"0","tolerance_amount":"0.05"},
+    {"carrier":"Parcel A","service":"priority","origin":"SHA","destination":"LON","currency":"GBP","weight_unit":"kg","effective_from":"2026-12-01","effective_to":"2027-01-01","base_amount":"31.00","per_billed_kg":"2.00","fixed_surcharge":"0","tolerance_amount":"0.05"},
+    {"carrier":"Parcel B","service":"standard","origin":"SHA","destination":"LON","currency":"JPY","weight_unit":"kg","effective_from":"2026-12-01","effective_to":"2027-01-01","base_amount":"2000","per_billed_kg":"200","fixed_surcharge":"100","tolerance_amount":"0"},
+    {"carrier":"Parcel A","service":"standard","origin":"SHA","destination":"LON","currency":"GBP","weight_unit":"kg","effective_from":"2026-11-01","effective_to":"2026-12-01","base_amount":"11.00","per_billed_kg":"2.00","fixed_surcharge":"0","tolerance_amount":"0.05"}
+  ]
+}
