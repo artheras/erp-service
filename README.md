@@ -66,3 +66,24 @@ printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"e
 A versioned JSON rate card provides an exact carrier, service, lane, currency and billed weight unit match. Its dates cover an inclusive `effective_from` and exclusive `effective_to`; the waybill supplies its service date explicitly. Expected freight is base price plus rate per billed kg × billed kg plus the declared fixed surcharge. The comparison uses exact decimals and preserves separate currencies, with no inferred rates, weights, taxes, or FX. Unmatched, inactive, and overlapping rate rules are reported without an expected charge.
 
 Each result carries the waybill row, tariff JSON pointer for a unique match, contract version, and fingerprints for both inputs. A difference beyond the supplied tolerance is a review lead, not a finding of overcharging or an instruction to pay. The synthetic example produces one +GBP 4 review lead, two within tolerance, and three unresolved rows with different reasons (no match, overlapping rates, and no active rate). The tool does not contact carriers, change ERP records, or pay invoices. It is not exposed over Streamable HTTP.
+
+### Local freight review and Excel
+
+Install this package and a matching pair of Aria Code's `aria-runtime` and
+`aria-native` binaries with Rust XLSX export support. In a local folder
+containing the two input files, run:
+
+```sh
+erp-freight-review preview --contract sample-rate-card.json --waybills contract-waybills.csv --output review.xlsx
+# Review the rows, then copy approval_sha256 from the preview:
+erp-freight-review export --contract sample-rate-card.json --waybills contract-waybills.csv --output review.xlsx --approve <approval_sha256> --aria-runtime /path/to/aria-runtime
+```
+
+Export recomputes the preview and refuses changed inputs or an existing output.
+Before the workbook is delivered, export also checks it: if any amount cell is
+stored as an Excel number, or any sheet contains a formula, the export fails
+and no output file is left behind. That check rejects older Go writers such as
+the installed Aria 0.171.0, which do not honor the requested text format.
+The workbook contains source fingerprints, record numbers, rate-card pointers,
+and exact decimal values as text. Rows without one active rate remain unpriced.
+This local workflow does not call a model, upload reports, or initiate payment.
