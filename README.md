@@ -13,6 +13,20 @@ Standalone Warehouse ERP & Logistics analysis service and MCP server extracted f
   - `warehouse_logistics_sync`
 - **MCP Server (`erp-service-mcp`)**: Exposes `erp.warehouse.analyze`, `erp.warehouse.snapshot`, `erp.inventory.plan`, `erp.carriers.score`, and `erp.freight.audit` over stdio JSON-RPC 2.0 for `aria-code`.
 
+## Verifiable receipts
+
+Successful read-only MCP tool results include a top-level `receipt` object with
+`schema_version` (`service.receipt.v1`), `service`, `tool`, `generated_at`,
+`canonical_payload_sha256`, `input_sha256`, and `read_only: true`.
+`canonical_payload_sha256` is the SHA-256 of the canonical JSON form (sorted
+keys, compact separators, UTF-8) of every other top-level field of the result.
+`erp_service.receipt.verify_receipt(result)` recomputes that hash and returns
+`False` if any output field changed. Existing result fields are preserved.
+Receipts are attached at the MCP boundary, so library callers and the local
+freight-review `approval_sha256` stay unchanged. A receipt shows that an output
+is unchanged; it does not authenticate the upstream ERP, file, or caller-supplied
+data. Failed tool results (`success: false`) are returned without a receipt.
+
 ## Installation & Testing
 
 ```bash

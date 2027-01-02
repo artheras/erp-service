@@ -11,6 +11,7 @@ import os
 import sys
 from typing import Any, Dict
 
+from erp_service import receipt
 from erp_service.agents.warehouse_task import DESCRIPTION as WAREHOUSE_TASK_DESCRIPTION, SCHEMA as WAREHOUSE_TASK_SCHEMA, WAREHOUSE_AGENT
 from erp_service.agents.workflow import run_warehouse_analysis
 from erp_service.client import WarehouseERPClient
@@ -200,6 +201,31 @@ async def dispatch_tool(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
     raise ValueError(f"Unknown tool: {name}")
 
 
+def _arguments_sha256(arguments: Dict[str, Any]) -> str | None:
+    try:
+        return receipt.sha256_hex(receipt.canonical(arguments if isinstance(arguments, dict) else {}))
+    except (TypeError, ValueError):
+        return None
+
+
+def _attach_tool_receipt(tool_name: str, arguments: Dict[str, Any], payload: Any) -> Any:
+    """Stamp a verifiable receipt on successful read-only tool dicts.
+
+    Failed results (`success is False`) stay unchanged so callers can still
+    branch on the original error payload. Receipts are attached only at the
+    MCP boundary, so library callers and the freight-review approval hash
+    continue to see the unstamped computation.
+    """
+    if not isinstance(payload, dict) or payload.get("success") is False:
+        return payload
+    return receipt.attach_receipt(
+        payload,
+        service=SERVER_INFO["name"],
+        tool=tool_name,
+        input_sha256=_arguments_sha256(arguments),
+    )
+
+
 async def handle_request(req: Dict[str, Any], *, allow_contract_files: bool = True) -> Dict[str, Any] | None:
     req_id = req.get("id")
     method = req.get("method", "")
@@ -226,6 +252,7 @@ async def handle_request(req: Dict[str, Any], *, allow_contract_files: bool = Tr
                 payload = freight_contract.tool_reconcile_freight_contract(arguments)
             else:
                 payload = await dispatch_tool(tool_name, arguments)
+            payload = _attach_tool_receipt(tool_name, arguments, payload)
             return {
                 "jsonrpc": "2.0",
                 "id": req_id,
